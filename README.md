@@ -271,7 +271,7 @@ Upload a CSV file and receive a preview + import session.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `file` | File | `.csv` file, max 10 MB |
+| `file` | File | `.csv` file, max 5 MB |
 
 **Response `200`**
 ```json
