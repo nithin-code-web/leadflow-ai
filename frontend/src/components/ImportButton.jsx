@@ -1,13 +1,14 @@
 import { useState } from "react";
 import api from "../api/api";
 
-function ImportButton({ importId, setImportResult }) {
+function ImportButton({ importId, setImportResult, onLoadingChange }) {
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState(null);
 
   const handleImport = async () => {
     setError(null);
     setLoading(true);
+    onLoadingChange?.(true);
     try {
       const response = await api.post("/import", { importId });
       setImportResult(response.data);
@@ -19,6 +20,7 @@ function ImportButton({ importId, setImportResult }) {
       );
     } finally {
       setLoading(false);
+      onLoadingChange?.(false);
     }
   };
 
