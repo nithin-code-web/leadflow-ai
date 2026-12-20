@@ -1,6 +1,6 @@
 const { GoogleGenAI } = require('@google/genai')
 
-const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash'
+const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest'
 
 const getGeminiClient = () => {
     const apiKey = process.env.GEMINI_API_KEY
