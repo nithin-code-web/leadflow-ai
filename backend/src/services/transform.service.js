@@ -35,10 +35,15 @@ const transformRows = (rows, mapping) => {
                 return
             }
 
-            const value = row[sourceHeader] ?? ''
+            const value = String(row[sourceHeader] ?? '').trim()
+            if (!value) {
+                return
+            }
 
             if (!crmRecord[crmField]) {
                 crmRecord[crmField] = value
+            } else if (crmRecord[crmField] !== value) {
+                crmRecord[crmField] = `${crmRecord[crmField]} ${value}`
             }
         })
 
