@@ -24,7 +24,8 @@ const fileFilter = (req, file, cb) => {
     const allowedMimeTypes = [
         'text/csv',
         'application/csv',
-        'application/vnd.ms-excel'
+        'application/vnd.ms-excel',
+        'text/plain'
     ]
 
     if (extension === '.csv' && allowedMimeTypes.includes(file.mimetype)) {
