@@ -13,20 +13,23 @@ const STEPS = [
   { id: 4, label: "Results", icon: "✅" },
 ];
 
-function getActiveStep(previewData, importResult) {
+function getActiveStep(previewData, isImporting, importResult) {
   if (importResult)  return 4;
-  if (previewData)   return 3;
+  if (isImporting)   return 3;
+  if (previewData)   return 2;
   return 1;
 }
 
 function App() {
   const [previewData, setPreviewData]   = useState(null);
+  const [isImporting, setIsImporting]   = useState(false);
   const [importResult, setImportResult] = useState(null);
 
-  const activeStep = getActiveStep(previewData, importResult);
+  const activeStep = getActiveStep(previewData, isImporting, importResult);
 
   const handleReset = () => {
     setPreviewData(null);
+    setIsImporting(false);
     setImportResult(null);
   };
 
@@ -106,6 +109,7 @@ function App() {
             <ImportButton
               importId={previewData.importId}
               setImportResult={setImportResult}
+              onLoadingChange={setIsImporting}
             />
           </>
         )}

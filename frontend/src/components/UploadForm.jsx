@@ -13,6 +13,10 @@ function UploadForm({ setPreviewData, previewData }) {
       setError("Only .csv files are supported.");
       return;
     }
+    if (selectedFile.size > 5 * 1024 * 1024) {
+      setError("CSV file must be under 5 MB.");
+      return;
+    }
     setError(null);
     setFile(selectedFile);
   };
@@ -125,7 +129,7 @@ function UploadForm({ setPreviewData, previewData }) {
             <div className="upload-format-chips">
               <span className="format-chip">.csv</span>
               <span className="format-chip">UTF-8</span>
-              <span className="format-chip">Max 10MB</span>
+              <span className="format-chip">Max 5MB</span>
             </div>
           </>
         )}

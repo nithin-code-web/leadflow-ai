@@ -144,31 +144,41 @@ function ResultTable({ records }) {
             ← Prev
           </button>
 
-          {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
-            const page = i + 1;
+          {(() => {
+            const windowSize = 5;
+            const half = Math.floor(windowSize / 2);
+            let start = Math.max(1, currentPage - half);
+            let end = Math.min(totalPages, start + windowSize - 1);
+            if (end - start + 1 < windowSize) {
+              start = Math.max(1, end - windowSize + 1);
+            }
+            const pages = [];
+            for (let p = start; p <= end; p++) pages.push(p);
             return (
-              <button
-                key={page}
-                className="btn"
-                style={{
-                  padding: "6px 12px",
-                  fontSize: "0.8rem",
-                  background: currentPage === page ? "var(--gradient-primary)" : "var(--bg-card)",
-                  border: currentPage === page ? "none" : "1px solid var(--border-subtle)",
-                  color: currentPage === page ? "#fff" : "var(--text-secondary)",
-                  boxShadow: currentPage === page ? "var(--shadow-glow)" : "none",
-                  minWidth: "36px",
-                }}
-                onClick={() => setCurrentPage(page)}
-              >
-                {page}
-              </button>
+              <>
+                {start > 1 && <span style={{ color: "var(--text-muted)" }}>…</span>}
+                {pages.map((page) => (
+                  <button
+                    key={page}
+                    className="btn"
+                    style={{
+                      padding: "6px 12px",
+                      fontSize: "0.8rem",
+                      background: currentPage === page ? "var(--gradient-primary)" : "var(--bg-card)",
+                      border: currentPage === page ? "none" : "1px solid var(--border-subtle)",
+                      color: currentPage === page ? "#fff" : "var(--text-secondary)",
+                      boxShadow: currentPage === page ? "var(--shadow-glow)" : "none",
+                      minWidth: "36px",
+                    }}
+                    onClick={() => setCurrentPage(page)}
+                  >
+                    {page}
+                  </button>
+                ))}
+                {end < totalPages && <span style={{ color: "var(--text-muted)" }}>…</span>}
+              </>
             );
-          })}
-
-          {totalPages > 7 && currentPage < totalPages - 3 && (
-            <span style={{ color: "var(--text-muted)" }}>…</span>
-          )}
+          })()}
 
           <button
             className="btn btn-ghost"
