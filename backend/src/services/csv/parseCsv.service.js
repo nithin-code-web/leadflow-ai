@@ -8,7 +8,8 @@ const createBadRequestError = (message) => {
 }
 
 const parseCsvFile = async (filePath) => {
-    const csvContent = await fs.readFile(filePath, 'utf8')
+    const rawContent = await fs.readFile(filePath, 'utf8')
+    const csvContent = rawContent.replace(/^\uFEFF/, '')
 
     if (!csvContent.trim()) {
         throw createBadRequestError('CSV file is empty')
