@@ -1,4 +1,6 @@
+const path = require('path')
 require('dotenv').config({ quiet: true })
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env.local'), quiet: true })
 const cors = require('cors')
 const helmet = require('helmet')
 const express = require('express')
@@ -7,6 +9,7 @@ const previewRouter = require('./routes/preview.routes')
 const importRouter = require('./routes/import.routes')
 const { apiLimiter, importLimiter } = require('./middlewares/rateLimit.middleware')
 const { errorMiddleware } = require('./middlewares/error.middleware')
+const { checkDbHealth } = require('./config/db')
 
 const app = express()
 
@@ -37,11 +40,19 @@ app.use('/api/v1/preview', importLimiter)
 app.use('/api/v1/import', importLimiter)
 app.use('/api/v1', previewRouter, importRouter)
 
-app.get('/', (req, res) => {
-    res.status(200).json({
-        success: true,
-        message: 'LeadFlow AI Backend is running..'
-    })
+app.get('/', async (req, res, next) => {
+    try {
+        await checkDbHealth()
+        return res.status(200).json({
+            success: true,
+            message: 'LeadFlow AI Backend is running..',
+            database: 'connected'
+        })
+    } catch (error) {
+        error.statusCode = 503
+        error.message = 'Database connection failed'
+        return next(error)
+    }
 })
 
 app.use(errorMiddleware)
