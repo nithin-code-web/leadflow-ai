@@ -9,7 +9,8 @@ const getPool = () => {
         }
         pool = new Pool({
             connectionString: process.env.DATABASE_URL,
-            max: 5
+            max: 5,
+            connectionTimeoutMillis: 15000
         })
     }
     return pool

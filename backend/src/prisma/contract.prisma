@@ -1,0 +1,90 @@
+// use prisma-8
+
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+model User {
+  id           String             @id @onCreate(uuid())
+  email        String             @unique
+  name         String
+  passwordHash String
+  isDemo       Boolean            @default(false)
+  imports      Import[]
+  createdAt    DateTime           @default(now())
+  updatedAt    temporal.UpdatedAt
+
+  @@map("users")
+}
+
+model Import {
+  id             String             @id @onCreate(uuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  filename       String
+  status         String             @default("previewed")
+  headers        Json
+  rawRows        Json
+  totalRows      Int
+  cleanCount     Int                @default(0)
+  errorCount     Int                @default(0)
+  duplicateCount Int                @default(0)
+  mappings       ImportMapping[]
+  records        ImportRecord[]
+  errors         ImportError[]
+  createdAt      DateTime           @default(now())
+  updatedAt      temporal.UpdatedAt
+
+  @@index([userId, createdAt])
+  @@map("imports")
+}
+
+model ImportMapping {
+  id           String  @id @onCreate(uuid())
+  importId     String
+  import       Import  @relation(fields: [importId], references: [id], onDelete: Cascade)
+  sourceHeader String
+  targetField  String
+  status       String
+  isUserEdited Boolean @default(false)
+
+  @@index([importId])
+  @@map("import_mappings")
+}
+
+model ImportRecord {
+  id          String   @id @onCreate(uuid())
+  importId    String
+  import      Import   @relation(fields: [importId], references: [id], onDelete: Cascade)
+  rowIndex    Int
+  fullName    String   @default("")
+  email       String   @default("")
+  phone       String   @default("")
+  company     String   @default("")
+  city        String   @default("")
+  state       String   @default("")
+  country     String   @default("")
+  leadStatus  String   @default("")
+  source      String   @default("")
+  notes       String   @default("")
+  isDuplicate Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([importId, rowIndex])
+  @@map("import_records")
+}
+
+model ImportError {
+  id        String @id @onCreate(uuid())
+  importId  String
+  import    Import @relation(fields: [importId], references: [id], onDelete: Cascade)
+  rowIndex  Int
+  field     String @default("")
+  errorCode String
+  message   String
+  rawRow    Json
+
+  @@index([importId, rowIndex])
+  @@map("import_errors")
+}

@@ -1,15 +1,4 @@
-const CRM_FIELDS = [
-    'fullName',
-    'email',
-    'phone',
-    'company',
-    'city',
-    'state',
-    'country',
-    'leadStatus',
-    'source',
-    'notes'
-]
+const { CRM_FIELDS } = require('../constants/crmFields')
 
 const createEmptyCrmRecord = () => {
     return CRM_FIELDS.reduce((record, field) => {

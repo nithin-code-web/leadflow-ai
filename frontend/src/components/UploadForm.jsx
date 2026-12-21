@@ -1,5 +1,15 @@
 import { useState } from "react";
-import api from "../api/api";
+import api, { getApiErrorMessage } from "../api/api";
+
+const SAMPLE_MESSY_CSV = [
+  "First Name,Last Name,Email Address,Phone Number,Organization,City Name,Lead Stage,Channel,Remarks,Internal Ref",
+  "Jane,Doe,jane.doe@acme.io,+1-555-0101,Acme Corp,San Francisco,Qualified,LinkedIn,Requested enterprise demo,REF-001",
+  "Carlos,Mendez,carlos@orbitlabs.co,555-0142,Orbit Labs,Austin,New,Webinar,Downloaded pricing sheet,REF-002",
+  "Priya,Nair,priya.nair@finpeak.in,+91-9876543210,FinPeak,Bengaluru,Contacted,Referral,Follow up next Tuesday,REF-003",
+  "Marcus,Chen,m.chen@cloudscale.dev,555-0189,CloudScale,Seattle,Qualified,Website,Migrating from HubSpot,REF-004",
+  "Elena,Rostova,elena@nordicbio.se,+46-70-1234567,NordicBio,Stockholm,Proposal Sent,Cold Email,Needs GDPR DPA review,REF-005",
+  "Liam,O'Connor,liam@greengrid.uk,555-0195,GreenGrid,London,New,Conference,Met at SaaS Summit,REF-006"
+].join("\n");
 
 function UploadForm({ setPreviewData, previewData }) {
   const [file, setFile]         = useState(null);
@@ -34,27 +44,35 @@ function UploadForm({ setPreviewData, previewData }) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
+  const uploadAndPreview = async (targetFile) => {
+    setError(null);
+    setLoading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", targetFile);
+      const response = await api.post("/preview", formData);
+      setPreviewData(response.data);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Failed to preview CSV. Please try again."));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleFilePreview = async () => {
     if (!file) {
       setError("Please select a CSV file first.");
       return;
     }
-    setError(null);
-    setLoading(true);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const response = await api.post("/preview", formData);
-      setPreviewData(response.data);
-    } catch (err) {
-      setError(
-        err?.response?.data?.message ||
-        err?.response?.data?.error ||
-        "Failed to preview CSV. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
+    await uploadAndPreview(file);
+  };
+
+  const handleLoadSample = async () => {
+    const sampleFile = new File([SAMPLE_MESSY_CSV], "sample-messy-leads.csv", {
+      type: "text/csv",
+    });
+    setFile(sampleFile);
+    await uploadAndPreview(sampleFile);
   };
 
   // If preview already loaded, show compact confirmation
@@ -65,12 +83,12 @@ function UploadForm({ setPreviewData, previewData }) {
           <div className="section-icon">📂</div>
           <div>
             <div className="section-title">File Uploaded</div>
-            <div className="section-subtitle">CSV parsed successfully</div>
+            <div className="section-subtitle">CSV parsed and saved to your workspace</div>
           </div>
         </div>
         <div className="upload-file-badge" style={{ fontSize: "0.875rem", padding: "8px 16px" }}>
           <span className="upload-file-icon">✅</span>
-          {file?.name || "Uploaded file"} — ready to import
+          {previewData.filename || file?.name || "Uploaded file"} — ready to import
         </div>
       </div>
     );
@@ -91,7 +109,7 @@ function UploadForm({ setPreviewData, previewData }) {
         <div className="error-banner">
           <span className="error-icon">⚠️</span>
           <span>{error}</span>
-          <button className="error-close" onClick={() => setError(null)}>✕</button>
+          <button className="error-close" type="button" onClick={() => setError(null)}>✕</button>
         </div>
       )}
 
@@ -138,6 +156,7 @@ function UploadForm({ setPreviewData, previewData }) {
       {/* Action */}
       <div className="btn-actions">
         <button
+          type="button"
           className="btn btn-primary btn-lg"
           onClick={handleFilePreview}
           disabled={!file || loading}
@@ -154,8 +173,20 @@ function UploadForm({ setPreviewData, previewData }) {
             </>
           )}
         </button>
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-lg"
+          onClick={handleLoadSample}
+          disabled={loading}
+        >
+          <span>✨</span>
+          Try Sample Messy CSV
+        </button>
+
         {file && (
           <button
+            type="button"
             className="btn btn-ghost"
             onClick={() => { setFile(null); setError(null); }}
             disabled={loading}

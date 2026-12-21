@@ -1,11 +1,13 @@
-const { getImportData, deleteImportData } = require('../../storage/import.storage')
+const {
+    getImportByIdForUser,
+    saveImportResults,
+    getExistingMappingsMap
+} = require('../../storage/import.storage')
 const { buildHeaderMappingPrompt } = require('../../prompts/headerMapping.prompt')
 const { generateGeminiResponse } = require('../ai/gemini.service')
 const { transformRows } = require('../transform.service')
-
-const getCsvImportById = (importId) => {
-    return getImportData(importId)
-}
+const { validateAndDeduplicateRows } = require('../quality.service')
+const { validateAndClassifyMapping } = require('../../validators/mapping.validator')
 
 const parseGeminiJsonResponse = (responseText) => {
     const cleanedResponse = responseText
@@ -17,24 +19,18 @@ const parseGeminiJsonResponse = (responseText) => {
 
     try {
         return JSON.parse(cleanedResponse)
-    } catch (error) {
+    } catch {
         const parseError = new Error('Gemini returned invalid JSON')
         parseError.statusCode = 502
         throw parseError
     }
 }
 
-const processImport = async (importId) => {
-    const importData = getImportData(importId)
-
-    if (!importData) {
-        const error = new Error('Import not found')
-        error.statusCode = 404
-        throw error
-    }
+const processImport = async (importId, userId) => {
+    const importData = await getImportByIdForUser(importId, userId)
 
     const headers = importData.headers
-    const rows = importData.rows
+    const rows = importData.rawRows
 
     if (!Array.isArray(headers) || headers.length === 0) {
         const error = new Error('headers not found for import')
@@ -50,26 +46,82 @@ const processImport = async (importId) => {
 
     const prompt = buildHeaderMappingPrompt(headers)
     const geminiResponse = await generateGeminiResponse(prompt)
-    const mapping = parseGeminiJsonResponse(geminiResponse)
+    const rawMapping = parseGeminiJsonResponse(geminiResponse)
+    const validatedMapping = validateAndClassifyMapping(rawMapping, headers)
 
-    if (!mapping.fieldMapping || typeof mapping.fieldMapping !== 'object') {
-        const error = new Error('Gemini mapping is invalid')
-        error.statusCode = 502
-        throw error
-    }
+    const transformed = transformRows(rows, validatedMapping.fieldMapping)
+    const quality = validateAndDeduplicateRows(transformed, rows)
 
-    const records = transformRows(rows, mapping.fieldMapping)
-
-    deleteImportData(importId)
+    await saveImportResults({
+        importId,
+        details: validatedMapping.details,
+        records: quality.cleanRecords,
+        errors: quality.errors,
+        duplicateCount: quality.duplicateCount
+    })
 
     return {
         headers,
-        mapping,
-        records
+        mapping: validatedMapping,
+        records: quality.cleanRecords,
+        errors: quality.errors,
+        stats: {
+            totalRows: rows.length,
+            cleanCount: quality.cleanCount,
+            errorCount: quality.errorCount,
+            duplicateCount: quality.duplicateCount
+        }
+    }
+}
+
+const retransformImportWithMapping = async (importId, userId, fieldMapping) => {
+    const importData = await getImportByIdForUser(importId, userId)
+    const headers = importData.headers
+    const rows = importData.rawRows
+
+    const previousMap = await getExistingMappingsMap(importId)
+    const validatedMapping = validateAndClassifyMapping({ fieldMapping }, headers)
+
+    const detailsWithEdited = validatedMapping.details.map((item) => {
+        const prev = previousMap[item.sourceHeader]
+        const changed = prev ? prev.targetField !== item.targetField : true
+        return {
+            ...item,
+            isUserEdited: Boolean(prev?.isUserEdited) || changed
+        }
+    })
+
+    const finalMapping = {
+        fieldMapping: validatedMapping.fieldMapping,
+        details: detailsWithEdited
+    }
+
+    const transformed = transformRows(rows, finalMapping.fieldMapping)
+    const quality = validateAndDeduplicateRows(transformed, rows)
+
+    await saveImportResults({
+        importId,
+        details: finalMapping.details,
+        records: quality.cleanRecords,
+        errors: quality.errors,
+        duplicateCount: quality.duplicateCount
+    })
+
+    return {
+        headers,
+        mapping: finalMapping,
+        records: quality.cleanRecords,
+        errors: quality.errors,
+        stats: {
+            totalRows: rows.length,
+            cleanCount: quality.cleanCount,
+            errorCount: quality.errorCount,
+            duplicateCount: quality.duplicateCount
+        }
     }
 }
 
 module.exports = {
-    getCsvImportById,
-    processImport
+    processImport,
+    retransformImportWithMapping
 }
