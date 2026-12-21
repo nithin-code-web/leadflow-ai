@@ -1,13 +1,9 @@
 const express = require('express')
-const router = express.Router();
-const { 
-    previewCsvFile,
- } = require('../controllers/preview.controller');
+const router = express.Router()
+const { previewCsvFile } = require('../controllers/preview.controller')
+const { uploadCsvFile } = require('../middlewares/upload.middleware')
+const { requireAuth } = require('../middlewares/auth.middleware')
 
- const { 
-    uploadCsvFile
- } = require('../middlewares/upload.middleware')
- 
- router.post('/preview',uploadCsvFile,previewCsvFile)
+router.post('/preview', requireAuth, uploadCsvFile, previewCsvFile)
 
- module.exports = router;
+module.exports = router

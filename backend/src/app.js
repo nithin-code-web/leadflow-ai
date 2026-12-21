@@ -1,3 +1,7 @@
+const dns = require('dns')
+const net = require('net')
+dns.setDefaultResultOrder('ipv4first')
+net.setDefaultAutoSelectFamily(false)
 const path = require('path')
 require('dotenv').config({ quiet: true })
 require('dotenv').config({ path: path.resolve(__dirname, '../../.env.local'), quiet: true })

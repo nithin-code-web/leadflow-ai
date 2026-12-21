@@ -1,7 +1,7 @@
 const { processImport } = require('../services/csv/importCsv.service')
 
 const importCsvFile = async (req, res) => {
-    const { importId } = req.body
+    const { importId } = req.body || {}
 
     if (!importId) {
         const error = new Error('importId is required')
@@ -9,7 +9,7 @@ const importCsvFile = async (req, res) => {
         throw error
     }
 
-    const result = await processImport(importId)
+    const result = await processImport(importId, req.user.id)
 
     return res.status(200).json({
         success: true,
