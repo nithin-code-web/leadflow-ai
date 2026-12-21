@@ -5,6 +5,7 @@ import UploadForm from "./components/UploadForm";
 import PreviewTable from "./components/PreviewTable";
 import ImportButton from "./components/ImportButton";
 import MappingTable from "./components/MappingTable";
+import ErrorReportTable from "./components/ErrorReportTable";
 import ResultTable from "./components/ResultTable";
 import ImportHistory from "./components/ImportHistory";
 
@@ -204,9 +205,29 @@ function App() {
                   <span>🎉</span>
                   Import complete{importResult.filename ? ` (${importResult.filename})` : ""}! AI mapped your CSV to the standard CRM schema.
                 </div>
-                <MappingTable mapping={importResult.mapping} />
+                <MappingTable
+                  key={`${importResult.importId}-${JSON.stringify(importResult.mapping?.fieldMapping || {})}`}
+                  importId={importResult.importId}
+                  mapping={importResult.mapping}
+                  onMappingUpdated={(updated) => {
+                    setImportResult((prev) => ({
+                      ...prev,
+                      mapping: updated.mapping,
+                      records: updated.records,
+                      errors: updated.errors,
+                      stats: updated.stats,
+                      initialPageData: null,
+                    }));
+                    setHistoryRefreshKey((k) => k + 1);
+                  }}
+                />
+                <ErrorReportTable
+                  importId={importResult.importId}
+                  errors={importResult.errors}
+                  stats={importResult.stats}
+                />
                 <ResultTable
-                  key={importResult.importId}
+                  key={`${importResult.importId}-${importResult.stats?.cleanCount ?? ""}`}
                   importId={importResult.importId}
                   initialRecords={importResult.records}
                   initialPageData={importResult.initialPageData}

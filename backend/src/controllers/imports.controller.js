@@ -3,8 +3,10 @@ const {
     listUserImports,
     getImportDetailsForUser,
     getImportRecordsForUser,
-    getAllImportRecordsForExport
+    getAllImportRecordsForExport,
+    getImportErrorsForUser
 } = require('../storage/import.storage')
+const { retransformImportWithMapping } = require('../services/csv/importCsv.service')
 
 const listImports = async (req, res) => {
     const imports = await listUserImports(req.user.id)
@@ -53,9 +55,59 @@ const exportImportRecords = async (req, res) => {
     return res.status(200).send(csv)
 }
 
+const updateImportMapping = async (req, res) => {
+    const { fieldMapping } = req.body || {}
+
+    if (!fieldMapping || typeof fieldMapping !== 'object' || Array.isArray(fieldMapping)) {
+        const error = new Error('fieldMapping object is required')
+        error.statusCode = 400
+        throw error
+    }
+
+    const result = await retransformImportWithMapping(req.params.id, req.user.id, fieldMapping)
+
+    return res.status(200).json({
+        success: true,
+        importId: req.params.id,
+        mapping: result.mapping,
+        records: result.records,
+        errors: result.errors,
+        stats: result.stats
+    })
+}
+
+const getImportErrors = async (req, res) => {
+    const data = await getImportErrorsForUser(req.params.id, req.user.id)
+    return res.status(200).json({
+        success: true,
+        errors: data.errors
+    })
+}
+
+const exportImportErrors = async (req, res) => {
+    const { filename, errors } = await getImportErrorsForUser(req.params.id, req.user.id)
+    const baseName = filename.replace(/\.csv$/i, '') || 'leadflow-export'
+
+    const rows = errors.map((err) => ({
+        rowIndex: err.rowIndex,
+        field: err.field,
+        errorCode: err.errorCode,
+        message: err.message,
+        rawRow: JSON.stringify(err.rawRow || {})
+    }))
+
+    const csv = Papa.unparse(rows)
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="${baseName}-errors.csv"`)
+    return res.status(200).send(csv)
+}
+
 module.exports = {
     listImports,
     getImportDetails,
     getImportRecords,
-    exportImportRecords
+    exportImportRecords,
+    updateImportMapping,
+    getImportErrors,
+    exportImportErrors
 }

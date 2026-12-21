@@ -15,7 +15,9 @@ const importCsvFile = async (req, res) => {
         success: true,
         mapping: result.mapping,
         importId,
-        records: result.records
+        records: result.records,
+        errors: result.errors,
+        stats: result.stats
     })
 }
 

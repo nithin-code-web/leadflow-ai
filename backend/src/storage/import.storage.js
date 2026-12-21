@@ -35,7 +35,7 @@ const getImportByIdForUser = async (importId, userId) => {
     return importRecord
 }
 
-const saveImportResults = async ({ importId, details, records }) => {
+const saveImportResults = async ({ importId, details, records, errors = [], duplicateCount = 0 }) => {
     const pool = getPool()
     const client = await pool.connect()
 
@@ -44,6 +44,7 @@ const saveImportResults = async ({ importId, details, records }) => {
 
         await client.query('DELETE FROM "import_mappings" WHERE "importId" = $1', [importId])
         await client.query('DELETE FROM "import_records" WHERE "importId" = $1', [importId])
+        await client.query('DELETE FROM "import_errors" WHERE "importId" = $1', [importId])
 
         for (const item of details) {
             await client.query(
@@ -85,11 +86,27 @@ const saveImportResults = async ({ importId, details, records }) => {
             )
         }
 
+        for (const err of errors) {
+            await client.query(
+                `INSERT INTO "import_errors" ("id", "importId", "rowIndex", "field", "errorCode", "message", "rawRow")
+                 VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+                [
+                    randomUUID(),
+                    importId,
+                    err.rowIndex,
+                    err.field || '',
+                    err.errorCode,
+                    err.message,
+                    JSON.stringify(err.rawRow || {})
+                ]
+            )
+        }
+
         await client.query(
             `UPDATE "imports"
-             SET "status" = 'completed', "cleanCount" = $1, "updatedAt" = NOW()
-             WHERE "id" = $2`,
-            [records.length, importId]
+             SET "status" = 'completed', "cleanCount" = $1, "errorCount" = $2, "duplicateCount" = $3, "updatedAt" = NOW()
+             WHERE "id" = $4`,
+            [records.length, errors.length, duplicateCount, importId]
         )
 
         await client.query('COMMIT')
@@ -214,6 +231,39 @@ const getAllImportRecordsForExport = async (importId, userId) => {
     }
 }
 
+const getImportErrorsForUser = async (importId, userId) => {
+    const importRecord = await getImportByIdForUser(importId, userId)
+    const pool = getPool()
+
+    const result = await pool.query(
+        `SELECT "id", "rowIndex", "field", "errorCode", "message", "rawRow"
+         FROM "import_errors"
+         WHERE "importId" = $1
+         ORDER BY "rowIndex" ASC`,
+        [importId]
+    )
+
+    return {
+        filename: importRecord.filename,
+        errors: result.rows
+    }
+}
+
+const getExistingMappingsMap = async (importId) => {
+    const pool = getPool()
+    const result = await pool.query(
+        `SELECT "sourceHeader", "targetField", "isUserEdited"
+         FROM "import_mappings"
+         WHERE "importId" = $1`,
+        [importId]
+    )
+    const map = {}
+    for (const row of result.rows) {
+        map[row.sourceHeader] = row
+    }
+    return map
+}
+
 module.exports = {
     createImportPreview,
     getImportByIdForUser,
@@ -221,5 +271,7 @@ module.exports = {
     listUserImports,
     getImportDetailsForUser,
     getImportRecordsForUser,
-    getAllImportRecordsForExport
+    getAllImportRecordsForExport,
+    getImportErrorsForUser,
+    getExistingMappingsMap
 }

@@ -1,7 +1,12 @@
-const { getImportByIdForUser, saveImportResults } = require('../../storage/import.storage')
+const {
+    getImportByIdForUser,
+    saveImportResults,
+    getExistingMappingsMap
+} = require('../../storage/import.storage')
 const { buildHeaderMappingPrompt } = require('../../prompts/headerMapping.prompt')
 const { generateGeminiResponse } = require('../ai/gemini.service')
 const { transformRows } = require('../transform.service')
+const { validateAndDeduplicateRows } = require('../quality.service')
 const { validateAndClassifyMapping } = require('../../validators/mapping.validator')
 
 const parseGeminiJsonResponse = (responseText) => {
@@ -44,21 +49,79 @@ const processImport = async (importId, userId) => {
     const rawMapping = parseGeminiJsonResponse(geminiResponse)
     const validatedMapping = validateAndClassifyMapping(rawMapping, headers)
 
-    const records = transformRows(rows, validatedMapping.fieldMapping)
+    const transformed = transformRows(rows, validatedMapping.fieldMapping)
+    const quality = validateAndDeduplicateRows(transformed, rows)
 
     await saveImportResults({
         importId,
         details: validatedMapping.details,
-        records
+        records: quality.cleanRecords,
+        errors: quality.errors,
+        duplicateCount: quality.duplicateCount
     })
 
     return {
         headers,
         mapping: validatedMapping,
-        records
+        records: quality.cleanRecords,
+        errors: quality.errors,
+        stats: {
+            totalRows: rows.length,
+            cleanCount: quality.cleanCount,
+            errorCount: quality.errorCount,
+            duplicateCount: quality.duplicateCount
+        }
+    }
+}
+
+const retransformImportWithMapping = async (importId, userId, fieldMapping) => {
+    const importData = await getImportByIdForUser(importId, userId)
+    const headers = importData.headers
+    const rows = importData.rawRows
+
+    const previousMap = await getExistingMappingsMap(importId)
+    const validatedMapping = validateAndClassifyMapping({ fieldMapping }, headers)
+
+    const detailsWithEdited = validatedMapping.details.map((item) => {
+        const prev = previousMap[item.sourceHeader]
+        const changed = prev ? prev.targetField !== item.targetField : true
+        return {
+            ...item,
+            isUserEdited: Boolean(prev?.isUserEdited) || changed
+        }
+    })
+
+    const finalMapping = {
+        fieldMapping: validatedMapping.fieldMapping,
+        details: detailsWithEdited
+    }
+
+    const transformed = transformRows(rows, finalMapping.fieldMapping)
+    const quality = validateAndDeduplicateRows(transformed, rows)
+
+    await saveImportResults({
+        importId,
+        details: finalMapping.details,
+        records: quality.cleanRecords,
+        errors: quality.errors,
+        duplicateCount: quality.duplicateCount
+    })
+
+    return {
+        headers,
+        mapping: finalMapping,
+        records: quality.cleanRecords,
+        errors: quality.errors,
+        stats: {
+            totalRows: rows.length,
+            cleanCount: quality.cleanCount,
+            errorCount: quality.errorCount,
+            duplicateCount: quality.duplicateCount
+        }
     }
 }
 
 module.exports = {
-    processImport
+    processImport,
+    retransformImportWithMapping
 }

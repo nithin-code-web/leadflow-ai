@@ -1,3 +1,20 @@
+import { useState } from "react";
+import api, { getApiErrorMessage } from "../api/api";
+
+const CRM_FIELD_OPTIONS = [
+  "fullName",
+  "email",
+  "phone",
+  "company",
+  "city",
+  "state",
+  "country",
+  "leadStatus",
+  "source",
+  "notes",
+  "unknown",
+];
+
 const STATUS_STYLES = {
   matched: {
     label: "Matched",
@@ -19,7 +36,7 @@ const STATUS_STYLES = {
   },
 };
 
-function MappingTable({ mapping }) {
+function MappingTable({ importId, mapping, onMappingUpdated }) {
   const details =
     mapping?.details && mapping.details.length > 0
       ? mapping.details
@@ -27,21 +44,56 @@ function MappingTable({ mapping }) {
           sourceHeader,
           targetField,
           status: targetField === "unknown" ? "unmapped" : "matched",
+          isUserEdited: false,
         }));
 
+  const [draftMapping, setDraftMapping] = useState(() => {
+    const initial = {};
+    for (const d of details) {
+      initial[d.sourceHeader] = d.targetField;
+    }
+    return initial;
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const hasChanges = details.some((d) => draftMapping[d.sourceHeader] !== d.targetField);
   const matchedCount = details.filter((d) => d.status === "matched").length;
   const reviewCount = details.filter((d) => d.status === "needs_review").length;
 
+  const handleFieldChange = (sourceHeader, newTarget) => {
+    setDraftMapping((prev) => ({
+      ...prev,
+      [sourceHeader]: newTarget,
+    }));
+  };
+
+  const handleSaveMapping = async () => {
+    if (!importId) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await api.patch(`/imports/${importId}/mapping`, {
+        fieldMapping: draftMapping,
+      });
+      onMappingUpdated?.(res.data);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Failed to update mapping."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="section-card">
-      <div className="section-header">
+      <div className="section-header" style={{ flexWrap: "wrap" }}>
         <div className="section-icon" style={{ background: "linear-gradient(135deg, #a259ff 0%, #4f8ef7 100%)" }}>
           🧠
         </div>
         <div style={{ flex: 1 }}>
           <div className="section-title">AI Header Mapping</div>
           <div className="section-subtitle">
-            {details.length} column{details.length !== 1 ? "s" : ""} analyzed against CRM schema
+            {details.length} column{details.length !== 1 ? "s" : ""} analyzed — edit any dropdown and re-transform
           </div>
         </div>
         <div className="ai-badge">
@@ -50,8 +102,16 @@ function MappingTable({ mapping }) {
         </div>
       </div>
 
+      {error && (
+        <div className="error-banner">
+          <span className="error-icon">⚠️</span>
+          <span>{error}</span>
+          <button className="error-close" type="button" onClick={() => setError(null)}>✕</button>
+        </div>
+      )}
+
       {/* Summary chips */}
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "20px" }}>
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", marginBottom: "20px" }}>
         <span style={{
           display: "inline-flex", alignItems: "center", gap: "6px",
           fontSize: "0.75rem", fontWeight: 600,
@@ -70,6 +130,17 @@ function MappingTable({ mapping }) {
             ⚠ {reviewCount} merged / needs review
           </span>
         )}
+        {importId && hasChanges && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            style={{ marginLeft: "auto", padding: "6px 14px", fontSize: "0.8rem" }}
+            disabled={saving}
+            onClick={handleSaveMapping}
+          >
+            {saving ? "Re-transforming…" : "💾 Save Mapping & Re-Transform"}
+          </button>
+        )}
       </div>
 
       <div className="table-container">
@@ -86,6 +157,9 @@ function MappingTable({ mapping }) {
           <tbody>
             {details.map((item, index) => {
               const style = STATUS_STYLES[item.status] || STATUS_STYLES.unmapped;
+              const currentValue = draftMapping[item.sourceHeader] ?? item.targetField;
+              const isModified = currentValue !== item.targetField;
+
               return (
                 <tr key={item.sourceHeader}>
                   <td style={{ textAlign: "center", color: "var(--text-muted)", fontSize: "0.75rem", fontFamily: "var(--font-mono)" }}>
@@ -93,7 +167,34 @@ function MappingTable({ mapping }) {
                   </td>
                   <td className="mapping-csv-col">{item.sourceHeader}</td>
                   <td className="arrow-cell">→</td>
-                  <td className="mapping-crm-col">{item.targetField}</td>
+                  <td>
+                    {importId ? (
+                      <select
+                        value={currentValue}
+                        onChange={(e) => handleFieldChange(item.sourceHeader, e.target.value)}
+                        aria-label={`CRM field for ${item.sourceHeader}`}
+                        style={{
+                          padding: "4px 10px",
+                          borderRadius: "var(--radius-sm)",
+                          background: "var(--bg-elevated)",
+                          color: currentValue === "unknown" ? "var(--text-muted)" : "var(--accent-green)",
+                          border: `1px solid ${isModified ? "var(--accent-blue)" : "var(--border-subtle)"}`,
+                          fontFamily: "var(--font-mono)",
+                          fontSize: "0.8rem",
+                          outline: "none",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {CRM_FIELD_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="mapping-crm-col">{item.targetField}</span>
+                    )}
+                  </td>
                   <td>
                     <span
                       style={{
@@ -109,6 +210,23 @@ function MappingTable({ mapping }) {
                     >
                       {style.label}
                     </span>
+                    {(item.isUserEdited || isModified) && (
+                      <span
+                        style={{
+                          display: "inline-block",
+                          marginLeft: "6px",
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          fontSize: "0.68rem",
+                          fontWeight: 600,
+                          background: "rgba(79,142,247,0.12)",
+                          border: "1px solid rgba(79,142,247,0.3)",
+                          color: "var(--accent-blue)",
+                        }}
+                      >
+                        {isModified ? "Unsaved" : "Edited"}
+                      </span>
+                    )}
                   </td>
                 </tr>
               );

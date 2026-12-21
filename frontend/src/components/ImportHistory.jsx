@@ -36,11 +36,12 @@ function ImportHistory({ refreshKey, onSelectImport, activeImportId }) {
     setOpeningId(imp.id);
     setError(null);
     try {
-      const detailsRes = await api.get(`/imports/${imp.id}`);
+      const [detailsRes, recordsRes, errorsRes] = await Promise.all([
+        api.get(`/imports/${imp.id}`),
+        api.get(`/imports/${imp.id}/records`, { params: { page: 1, limit: 10 } }),
+        api.get(`/imports/${imp.id}/errors`),
+      ]);
       const details = detailsRes.data.import;
-      const recordsRes = await api.get(`/imports/${imp.id}/records`, {
-        params: { page: 1, limit: 10 },
-      });
 
       const fieldMapping = {};
       for (const m of details.mappings || []) {
@@ -53,6 +54,13 @@ function ImportHistory({ refreshKey, onSelectImport, activeImportId }) {
         mapping: {
           fieldMapping,
           details: details.mappings || [],
+        },
+        errors: errorsRes.data.errors || [],
+        stats: {
+          totalRows: details.totalRows,
+          cleanCount: details.cleanCount,
+          errorCount: details.errorCount,
+          duplicateCount: details.duplicateCount,
         },
         initialRecordsPage: recordsRes.data,
       });
