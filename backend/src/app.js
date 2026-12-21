@@ -6,13 +6,12 @@ app.use(cors());
 
 const previewRouter = require('./routes/preview.routes')
 const importRouter = require('./routes/import.routes')
-const geminiRouter = require('./routes/gemini.routes')
 const { errorMiddleware } = require('./middlewares/error.middleware')
 
 app.use(express.json())
 
 //
-app.use('/api/v1',previewRouter,importRouter,geminiRouter)
+app.use('/api/v1',previewRouter,importRouter)
 
 app.get('/',(req,res) => {
     res.status(200).json({
