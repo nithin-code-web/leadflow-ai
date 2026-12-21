@@ -5,6 +5,7 @@ const cors = require('cors')
 const helmet = require('helmet')
 const express = require('express')
 
+const authRouter = require('./routes/auth.routes')
 const previewRouter = require('./routes/preview.routes')
 const importRouter = require('./routes/import.routes')
 const { apiLimiter, importLimiter } = require('./middlewares/rateLimit.middleware')
@@ -38,7 +39,7 @@ app.use(express.json())
 app.use('/api/v1', apiLimiter)
 app.use('/api/v1/preview', importLimiter)
 app.use('/api/v1/import', importLimiter)
-app.use('/api/v1', previewRouter, importRouter)
+app.use('/api/v1', authRouter, previewRouter, importRouter)
 
 app.get('/', async (req, res, next) => {
     try {
